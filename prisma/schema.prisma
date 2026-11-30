@@ -1,52 +1,219 @@
+// PRD v1.0 MVP — Sistem Informasi SCM & Peramalan UD. Tunas Jaya
+// Database: PostgreSQL di Neon (serverless).
+//   DATABASE_URL = pooled (host berakhiran -pooler) untuk query aplikasi.
+//   DIRECT_URL   = direct connection untuk prisma migrate & seed.
+// Keduanya sslmode=require (lihat .env).
+// Tipe data: uang & kuantitas kg = Decimal; tanggal = DateTime (UTC, ditampilkan WIB).
+
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-model Stock {
-  id          String   @id @default(uuid())
-  category    String   // 'GREEN_BEAN' | 'BUBUK' | 'KEMASAN'
-  name        String
-  quantity    Float    
-  minLimit    Float
-  unit        String   // 'kg' | 'pcs'
-  updatedAt   DateTime @updatedAt
+// ---- Peran Pengguna (PRD bagian 2) ----
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  passwordHash String
+  role         String    // 'OWNER' | 'ADMIN'
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
 }
 
-model PriceHistory {
-  id        String   @id @default(uuid())
-  date      DateTime @unique
-  price     Float    
-  type      String   // 'GREEN_BEAN' | 'ROBUSTA' | 'ARABICA'
+model Session {
+  token     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
-model SalesDemand {
-  id        String   @id @default(uuid())
-  date      DateTime @unique
-  product   String   // 'KOPI_BUBUK_HALUS' | 'KOPI_BUBUK_KASAR'
-  quantity  Float
-}
-
-model ProductionOrder {
-  id          String   @id @default(uuid())
-  orderNo     String   @unique
-  product     String
-  quantity    Float
-  status      String   // 'PENDING' | 'PRODUCING' | 'COMPLETED'
-  startDate   DateTime
-  targetDate  DateTime
-}
-
-model SupplyChainPartner {
-  id        String   @id @default(uuid())
-  name      String   // Nama Petani / Supplier / Distributor
-  role      String   // 'PETANI' | 'SUPPLIER' | 'DISTRIBUTOR'
-  material  String   // 'Green Bean Robusta' | 'Packaging' | 'Kopi Bubuk'
-  rating    Float
+// ---- FR-1.1 Master data & transaksi Green Bean ----
+model Supplier {
+  id        String                @id @default(uuid())
+  name      String
+  region    String
   contact   String
+  purchases PurchaseTransaction[]
+  createdAt DateTime              @default(now())
 }
 
+model CustomerPT {
+  id        String             @id @default(uuid())
+  name      String
+  contact   String
+  sales     SalesTransaction[]
+  createdAt DateTime           @default(now())
+}
+
+model PurchaseTransaction {
+  id                 String    @id @default(uuid())
+  date               DateTime
+  supplierId         String
+  supplier           Supplier  @relation(fields: [supplierId], references: [id])
+  stage              String    // 'WET' (kopi basah) | 'DRYING' (kopi jemur) | 'GREEN_BEAN'
+  quantityKg         Decimal   @db.Decimal(12, 3)
+  purchasePricePerKg Decimal   @db.Decimal(14, 2)
+  paymentMethod      String    // 'TRANSFER' | 'TUNAI'
+  createdAt          DateTime  @default(now())
+  voidedAt           DateTime?
+  voidedBy           String?
+  voidReason         String?
+
+  @@index([date])
+  @@index([stage])
+  @@index([supplierId])
+}
+
+model ProcessTransaction {
+  id           String   @id @default(uuid())
+  date         DateTime
+  fromStage    String   // 'WET' | 'DRYING'
+  toStage      String   // 'DRYING' | 'GREEN_BEAN'
+  inputKg      Decimal  @db.Decimal(12, 3)
+  outputKg     Decimal  @db.Decimal(12, 3)
+  shrinkageKg  Decimal  @db.Decimal(12, 3)
+  shrinkagePct Float    // persentase susut (bukan uang/bukan kg)
+  costPerKg    Decimal  @db.Decimal(14, 2) // harga pokok per kg setelah susut (biaya terbawa)
+  createdAt    DateTime @default(now())
+  voidedAt     DateTime?
+  voidedBy     String?
+  voidReason   String?
+
+  @@index([date])
+  @@index([toStage])
+}
+
+model SalesTransaction {
+  id                String     @id @default(uuid())
+  date              DateTime
+  customerId        String
+  customer          CustomerPT @relation(fields: [customerId], references: [id])
+  quantityKg        Decimal    @db.Decimal(12, 3)
+  sellingPricePerKg Decimal    @db.Decimal(14, 2)
+  scaleShrinkageKg  Decimal    @db.Decimal(12, 3) // potongan timbangan di PT (±10-30 kg per kiriman)
+  notes             String?
+  createdAt         DateTime   @default(now())
+  voidedAt          DateTime?
+  voidedBy          String?
+  voidReason        String?
+
+  @@index([date])
+  @@index([customerId])
+}
+
+// ---- FR-1.2 Kopi Ndeso Grade A/B & kemasan ----
+model PowderProduction {
+  id               String   @id @default(uuid())
+  date             DateTime
+  grade            String   // 'GRADE_A' | 'GRADE_B'
+  outputKg         Decimal  @db.Decimal(12, 3)
+  greenBeanUsedKg  Decimal  @db.Decimal(12, 3)
+  packagingUsedPcs Decimal  @db.Decimal(12, 3)
+  packagingId      String?
+  packaging        PackagingStock? @relation(fields: [packagingId], references: [id])
+  createdAt        DateTime @default(now())
+  voidedAt         DateTime?
+  voidedBy         String?
+  voidReason       String?
+
+  @@index([date])
+  @@index([grade])
+}
+
+model PowderSales {
+  id           String   @id @default(uuid())
+  date         DateTime
+  grade        String   // 'GRADE_A' | 'GRADE_B'
+  quantityKg   Decimal  @db.Decimal(12, 3)
+  channel      String   // 'TOKO' | 'WHATSAPP' | 'EKSPEDISI'
+  customerName String?
+  sellingPrice Decimal  @db.Decimal(14, 2) // Rp
+  createdAt    DateTime @default(now())
+  voidedAt     DateTime?
+  voidedBy     String?
+  voidReason   String?
+
+  @@index([date])
+  @@index([grade])
+}
+
+model PackagingStock {
+  id          String              @id @default(uuid())
+  name        String              @unique
+  quantity    Decimal             @db.Decimal(12, 3)
+  minLimit    Decimal             @db.Decimal(12, 3) // Batas Minimum (reorder point)
+  productions PowderProduction[]
+  updatedAt   DateTime            @updatedAt
+}
+
+// ---- FR-1.3 Batas minimum per item (reorder point), diatur Owner ----
+model StockLimit {
+  itemKey  String   @id    // 'GREEN_BEAN' | 'POWDER_A' | 'POWDER_B' | 'KEMASAN:<nama>'
+  minLimit Decimal  @db.Decimal(12, 3)
+  updatedAt DateTime @updatedAt
+}
+
+// ---- FR-2.1 Harga acuan & catatan harian ----
+model ReferencePrice {
+  id            String   @id @default(uuid())
+  date          DateTime @unique
+  // Harga acuan Robusta terkonversi ke Rp/kg (dipakai ramalan) — satuan kerja tunggal.
+  price         Decimal  @db.Decimal(14, 2)
+  // Nilai asli sesuai input pengguna (sebelum konversi).
+  priceOriginal Decimal  @default(0) @db.Decimal(14, 4)
+  // Satuan asli input: 'RP_KG' (Rupiah per kg) atau 'USD_TON' (US Dollar per ton).
+  unitOriginal  String   @default("RP_KG")
+  // source: 'MANUAL' | 'CSV' | 'API'
+  source        String   @default("MANUAL")
+  isDummy       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([date])
+}
+
+model DailyNote {
+  id      String   @id @default(uuid())
+  date    DateTime @unique
+  weather String   // kondisi cuaca
+  note    String   // catatan (konteks, tidak masuk rumus)
+}
+
+// ---- FR-1.4/Modul 1 Tambahan: Musim Panen ----
+model HarvestTarget {
+  id         String    @id @default(uuid())
+  seasonName String    @unique
+  targetKg   Decimal   @db.Decimal(12, 3)
+  startDate  DateTime
+  endDate    DateTime
+  updatedAt  DateTime  @updatedAt
+
+  @@index([startDate])
+}
+
+// ---- FR-3.2 Riwayat kalibrasi MAPE ----
+model CalibrationHistory {
+  id         String   @id @default(uuid())
+  date       DateTime @default(now())
+  modelType  String   // 'SES' | 'NAIVE' | 'MA'
+  parameters String   // contoh: 'alpha=0.3' | 'n=5'
+  mape       Float    // persentase (bukan uang/bukan kg)
+  applied    Boolean  @default(false)
+  runner     String?  // siapa yang menjalankan
+  dataPoints Int      @default(0)
+
+  @@index([date])
+}
+
+// ---- Pengaturan (di Owner saja) ----
+model Setting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}

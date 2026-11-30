@@ -1,26 +1,88 @@
 @import "tailwindcss";
 
+/*
+  Design tokens — docs/DESIGN.md
+  Dasar netral + SATU aksen (hijau kopi tua). Tanpa gradien, glow, blur.
+  Warna status hanya untuk Aman/Waspada/Bahaya, level stok, lampu MAPE.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Warna dasar */
+  --app-bg: #f6f6f4;          /* abu sangat muda */
+  --surface: #ffffff;         /* kartu, sidebar, tabel */
+  --border: #e4e4e1;          /* garis tipis */
+  --border-strong: #d4d4d0;
+
+  /* Teks */
+  --text: #1c1c1a;            /* hampir hitam */
+  --text-muted: #6b6b66;      /* abu sekunder */
+  --text-faint: #8f8f89;
+
+  /* Satu aksen: hijau kopi tua */
+  --accent: #1f5f41;
+  --accent-hover: #17492f;
+  --accent-soft: #eef4f0;
+
+  /* Status (hanya untuk status/level/lampu, selalu dengan teks) */
+  --status-green-bg: #e9f5ee;
+  --status-green-text: #166534;
+  --status-green-border: #bfe3cd;
+  --status-amber-bg: #fdf3e3;
+  --status-amber-text: #92400e;
+  --status-amber-border: #f2ddb8;
+  --status-red-bg: #fdecec;
+  --status-red-text: #991b1b;
+  --status-red-border: #f5c6c6;
+
+  /* Radius & spacing (kelipatan 4/8px) */
+  --radius: 6px;
+  --radius-lg: 8px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-app: var(--app-bg);
+  --color-surface: var(--surface);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok-bg: var(--status-green-bg);
+  --color-ok-ink: var(--status-green-text);
+  --color-ok-line: var(--status-green-border);
+  --color-warn-bg: var(--status-amber-bg);
+  --color-warn-ink: var(--status-amber-text);
+  --color-warn-line: var(--status-amber-border);
+  --color-danger-bg: var(--status-red-bg);
+  --color-danger-ink: var(--status-red-text);
+  --color-danger-line: var(--status-red-border);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--app-bg);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--app-bg);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Angka rata agar kolom tabel sejajar */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fokus keyboard terlihat (aksesibilitas) — hanya lewat :focus-visible, bukan klik mouse */
+:where(button, a, input, select, textarea):focus {
+  outline: none;
+}
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
